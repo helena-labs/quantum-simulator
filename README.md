@@ -1,5 +1,8 @@
 # quantum_simulator — Projet 2
 
+[![tests](https://github.com/helena-labs/quantum-simulator/actions/workflows/tests.yml/badge.svg)](https://github.com/helena-labs/quantum-simulator/actions/workflows/tests.yml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 Simulateur **classique** de circuits quantiques par **vecteur d'état**, issu de
 la note de cadrage `docs/Note_de_cadrage_Quantum_Accel.pdf`.
 
@@ -295,3 +298,9 @@ réduirait le temps de calcul mais pas la croissance exponentielle en mémoire.
 1. **QPU distant** — connecteur vers un service de QPU pour comparer simulation
    et matériel réel (S6), si accès disponible.
 2. **Durcissement** — rapport de benchmark versionné (CSV/JSON), CI, doc d'API.
+
+---
+
+## Licence
+
+MIT — voir [`LICENSE`](LICENSE).
