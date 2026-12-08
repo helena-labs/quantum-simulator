@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "n_qubits": 2,
+  "operations": [
+    {"name": "h", "targets": [0], "params": []},
+    {"name": "cnot", "targets": [0, 1], "params": []}
+  ]
+}
