@@ -1,12 +1,12 @@
-"""Interface en ligne de commande du simulateur.
+"""Command-line interface for the simulator.
 
-Actions :
-  simulate   — exécute un circuit et échantillonne des mesures.
-  state      — affiche le vecteur d'état final et les probabilités.
-  validate   — valide un fichier de circuit JSON.
-  benchmark  — baseline reproductible (temps, mémoire, précision).
+Actions:
+  simulate   — run a circuit and sample measurements.
+  state      — print the final state vector and probabilities.
+  validate   — validate a circuit JSON file.
+  benchmark  — reproducible baseline (time, memory, accuracy).
 
-Backend : ``cpu`` (numpy) ou ``gpu`` (cupy). Aucune dépendance externe hors numpy.
+Backend: ``cpu`` (numpy) or ``gpu`` (cupy). No dependency beyond numpy.
 """
 
 from __future__ import annotations
@@ -24,11 +24,11 @@ def _load(path: str) -> Circuit:
     try:
         text = Path(path).read_text(encoding="utf-8")
     except OSError as exc:
-        raise SystemExit(f"erreur: impossible de lire '{path}': {exc}") from exc
+        raise SystemExit(f"error: cannot read '{path}': {exc}") from exc
     try:
         return Circuit.from_json(text)
     except ValueError as exc:
-        raise SystemExit(f"erreur: circuit invalide: {exc}") from exc
+        raise SystemExit(f"error: invalid circuit: {exc}") from exc
 
 
 def _add_backend(parser: argparse.ArgumentParser) -> None:
@@ -36,7 +36,7 @@ def _add_backend(parser: argparse.ArgumentParser) -> None:
         "--backend",
         choices=["cpu", "gpu"],
         default="cpu",
-        help="backend de calcul (défaut: cpu)",
+        help="compute backend (default: cpu)",
     )
 
 
@@ -45,40 +45,40 @@ def _add_dtype(parser: argparse.ArgumentParser) -> None:
         "--dtype",
         choices=["complex64", "complex128"],
         default="complex128",
-        help="précision des amplitudes (défaut: complex128)",
+        help="amplitude precision (default: complex128)",
     )
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="quantum_simulator",
-        description="Simulateur classique de circuits quantiques (vecteur d'état).",
+        description="Classical quantum circuit simulator (state vector).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_sim = sub.add_parser(
-        "simulate", help="exécute un circuit et échantillonne des mesures"
+        "simulate", help="run a circuit and sample measurements"
     )
-    p_sim.add_argument("circuit", help="fichier JSON du circuit")
-    p_sim.add_argument("--shots", type=int, default=1024, help="nombre de mesures")
-    p_sim.add_argument("--seed", type=int, default=None, help="graine aléatoire")
-    p_sim.add_argument("-o", "--output", help="écrit le résultat JSON dans ce fichier")
+    p_sim.add_argument("circuit", help="circuit JSON file")
+    p_sim.add_argument("--shots", type=int, default=1024, help="number of shots")
+    p_sim.add_argument("--seed", type=int, default=None, help="random seed")
+    p_sim.add_argument("-o", "--output", help="write the JSON result to this file")
     _add_backend(p_sim)
     _add_dtype(p_sim)
 
     p_state = sub.add_parser(
-        "state", help="affiche le vecteur d'état final et les probabilités"
+        "state", help="print the final state vector and probabilities"
     )
-    p_state.add_argument("circuit", help="fichier JSON du circuit")
-    p_state.add_argument("-o", "--output", help="écrit le résultat JSON dans ce fichier")
+    p_state.add_argument("circuit", help="circuit JSON file")
+    p_state.add_argument("-o", "--output", help="write the JSON result to this file")
     _add_backend(p_state)
     _add_dtype(p_state)
 
-    p_val = sub.add_parser("validate", help="valide un fichier de circuit JSON")
-    p_val.add_argument("circuit", help="fichier JSON du circuit")
+    p_val = sub.add_parser("validate", help="validate a circuit JSON file")
+    p_val.add_argument("circuit", help="circuit JSON file")
 
     p_bench = sub.add_parser(
-        "benchmark", help="baseline reproductible (temps, mémoire, précision)"
+        "benchmark", help="reproducible baseline (time, memory, accuracy)"
     )
     p_bench.add_argument("--min-qubits", type=int, default=1)
     p_bench.add_argument("--max-qubits", type=int, default=12)
@@ -87,10 +87,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument(
         "--suites",
         default=None,
-        help="liste séparée par des virgules (défaut: toutes) : h_all,ghz,rotations",
+        help="comma-separated list (default: all): h_all,ghz,rotations",
     )
     p_bench.add_argument("--format", choices=["json", "csv"], default="json")
-    p_bench.add_argument("-o", "--output", help="écrit le rapport dans ce fichier")
+    p_bench.add_argument("-o", "--output", help="write the report to this file")
     _add_backend(p_bench)
     _add_dtype(p_bench)
 
@@ -104,8 +104,8 @@ def _write_text(text: str, output: str | None) -> None:
                 text + ("" if text.endswith("\n") else "\n"), encoding="utf-8"
             )
         except OSError as exc:
-            raise SystemExit(f"erreur: impossible d'écrire '{output}': {exc}") from exc
-        print(f"écrit: {output}")
+            raise SystemExit(f"error: cannot write '{output}': {exc}") from exc
+        print(f"wrote: {output}")
     else:
         print(text, end="" if text.endswith("\n") else "\n")
 
@@ -136,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "validate":
         circuit = _load(args.circuit)
-        print(f"OK: {circuit.n_qubits} qubits, {len(circuit)} opération(s)")
+        print(f"OK: {circuit.n_qubits} qubits, {len(circuit)} operation(s)")
         return 0
 
     if args.command == "benchmark":
@@ -152,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
                 dtype=args.dtype,
             )
         except (ValueError, RuntimeError) as exc:
-            raise SystemExit(f"erreur: {exc}") from exc
+            raise SystemExit(f"error: {exc}") from exc
         text = (
             to_csv(report)
             if args.format == "csv"
@@ -165,13 +165,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "simulate":
         if args.shots <= 0:
-            parser.error("--shots doit être > 0")
+            parser.error("--shots must be > 0")
         try:
             counts = circuit.measure(
                 shots=args.shots, seed=args.seed, backend=args.backend, dtype=args.dtype
             )
         except RuntimeError as exc:
-            raise SystemExit(f"erreur: {exc}") from exc
+            raise SystemExit(f"error: {exc}") from exc
         payload = {
             "backend": args.backend,
             "dtype": args.dtype,
@@ -183,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             payload = _state_payload(circuit, args.backend, args.dtype)
         except RuntimeError as exc:
-            raise SystemExit(f"erreur: {exc}") from exc
+            raise SystemExit(f"error: {exc}") from exc
 
     _write_text(json.dumps(payload, indent=2, ensure_ascii=False), args.output)
     return 0

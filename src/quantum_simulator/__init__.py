@@ -1,7 +1,8 @@
-"""quantum_simulator — simulateur classique de circuits quantiques.
+"""quantum_simulator — classical quantum circuit simulator.
 
-Projet indépendant (note de cadrage Quantum Accel). V1 : vecteur d'état,
-portes usuelles, mesures par shots. Ce n'est pas un QPU physique.
+State-vector simulation of gate-based circuits: usual gates, shot-based
+measurement, optional GPU backend, variational algorithms, density matrices
+and matrix product states. This is not a physical QPU.
 """
 
 from __future__ import annotations
