@@ -1,113 +1,79 @@
-# quantum_simulator — Projet 2
+# quantum-simulator
 
 [![tests](https://github.com/helena-labs/quantum-simulator/actions/workflows/tests.yml/badge.svg)](https://github.com/helena-labs/quantum-simulator/actions/workflows/tests.yml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-Simulateur **classique** de circuits quantiques par **vecteur d'état**, issu de
-la note de cadrage `docs/Note_de_cadrage_Quantum_Accel.pdf`.
+A classical **state-vector simulator** for quantum circuits, written in pure
+NumPy with an optional CuPy backend.
 
-> Statut : **V1 + V2 (GPU, VQE/QAOA, états mixtes, MPS)**
-> Nature : simulation numérique d'un système quantique modélisé — **pas** un QPU physique.
-
-Ce projet est **indépendant**. Il n'importe rien du projet 1 (l'optimiseur
-heuristique appliqué à la z-matrix). Il peut être déplacé tel quel vers un
-module Helena dédié (`helena/modules/QUANTUM_SIMULATOR/`) sans adaptation.
+It reproduces the mathematics of a quantum system evolving under a gate-based
+circuit. It does **not** produce physical qubits, and it is not a QPU.
 
 ---
 
-## Périmètre V1 (extrait de la note)
+## Features
 
-- Vecteur d'état `complex128` pour états purs (dimension `2 ** n_qubits`).
-- Portes à un qubit : `I, X, Y, Z, H, S, T, RX, RY, RZ`.
-- Portes à deux qubits : `CNOT, CZ, SWAP`.
-- Composition de circuit, exécution, mesure en base computationnelle par shots.
-- Gestion explicite de la graine aléatoire (reproductibilité).
-- Tests de référence analytiques : `|0>`, `X`, `H`, ordre des qubits, `Bell`,
-  `GHZ`, normalisation, rotations inverses, reproductibilité.
-
-Hors périmètre V1 : QPU physique, correction d'erreurs, états mixtes/bruit,
-tensor networks. (Le backend GPU, les benchmarks et les algorithmes
-variationnels ont depuis été ajoutés — voir les sections dédiées.)
-
----
-
-## Structure
-
-```
-quantum_simulator/
-├── README.md
-├── pyproject.toml
-├── docs/
-│   └── Note_de_cadrage_Quantum_Accel.pdf
-├── examples/
-│   ├── bell.json
-│   └── ghz.json
-├── src/
-│   └── quantum_simulator/
-│       ├── __init__.py
-│       ├── __main__.py   # python -m quantum_simulator
-│       ├── gates.py      # matrices + résolution nom -> matrice
-│       ├── state.py      # StateVector backend-agnostique (numpy/cupy)
-│       ├── circuit.py    # Circuit + exécution + mesure/shots + IR JSON
-│       ├── benchmark.py  # S4 : temps, mémoire, précision
-│       ├── variational.py    # S6/V2 : VQE, QAOA, Nelder-Mead
-│       ├── density_matrix.py # V2 : états mixtes, canaux de Kraus
-│       ├── tensor_network.py # V2 : MPS à lien borné
-│       └── cli.py        # CLI argparse (simulate / state / validate / benchmark)
-└── tests/
-    ├── conftest.py
-    ├── test_simulator.py # S1 : Bell, GHZ, ordre qubits...
-    ├── test_ir.py        # S2 : round-trip + validation IR
-    ├── test_cli.py       # S2 : CLI end-to-end
-    ├── test_benchmark.py # S4 : harnais + CLI benchmark
-    ├── test_kernel.py    # S4 : chemins rapides vs référence
-    ├── test_gpu.py       # S3 : différentiel CPU/GPU (skip si absent)
-    ├── test_variational.py    # S6/V2 : VQE, QAOA
-    ├── test_density_matrix.py # V2 : états mixtes, canaux
-    └── test_tensor_network.py # V2 : MPS
-```
+- **State vector** in `complex128` (or `complex64`) for pure states, of size
+  `2 ** n_qubits`.
+- **Gates** — one-qubit: `i`, `x`, `y`, `z`, `h`, `s`, `t`, `rx`, `ry`, `rz`;
+  two-qubit: `cnot`, `cz`, `swap`.
+- **Circuit composition**, execution, and measurement in the computational basis
+  with a configurable number of shots.
+- **Explicit seeding** for every randomised path, so runs are reproducible.
+- **CPU and GPU backends** sharing one code path (`numpy` / `cupy`), selected
+  explicitly — never a silent fallback.
+- **Versioned JSON IR** to serialise and validate circuits.
+- **CLI** for simulation, state inspection, validation, and benchmarks.
+- **VQE and QAOA** with a dependency-free Nelder–Mead optimiser.
+- **Density matrices** with Kraus channels for noisy, mixed-state simulation.
+- **Matrix product states** (MPS) with a bounded bond dimension.
+- **Reference test suite** checked against closed-form results.
 
 ---
 
-## Installation & tests
+## Install
+
+Requires Python 3.10+.
 
 ```bash
-# Environnement :
-cd quantum_simulator
-uv run --with numpy --with pytest python -m pytest -q
+pip install -e .          # core, NumPy only
+pip install -e ".[test]"  # adds pytest
+pip install -e ".[gpu]"   # adds CuPy (see the GPU section below)
 ```
 
-Ou avec un environnement déjà provisionné en `numpy`/`pytest` :
+The development environment is pinned with `uv`:
 
 ```bash
-python -m pytest quantum_simulator/tests -q
+uv sync --extra test
+uv run pytest -q
 ```
-
-Backend GPU (optionnel) : installer le wheel CuPy **aligné sur ton pilote CUDA**
-(`pip install -e ".[gpu]"`, par défaut `cupy-cuda13x` ; pour un pilote CUDA 12,
-utiliser `cupy-cuda12x`). Sans CuPy/GPU, les tests différentiels sont **ignorés**
-et `--backend gpu` échoue proprement. Sur Windows, un wheel `cuda12x` avec un
-pilote CUDA 13 provoque une erreur `cublas` : choisir le wheel de la bonne
-version majeure.
 
 ---
 
-## Exemple
+## Quick start
 
 ```python
 from quantum_simulator import Circuit
 
-# État de Bell (|00> + |11>) / sqrt(2)
+# Bell state (|00> + |11>) / sqrt(2)
 circuit = Circuit(2).h(0).cnot(0, 1)
 print(circuit.measure(shots=1000, seed=1))
 # -> {'00': ~500, '11': ~500}
 ```
 
+`Circuit` methods are chainable and return the circuit itself. Execution is
+explicit:
+
+```python
+state = circuit.run()                       # StateVector, CPU
+counts = circuit.measure(shots=1024, seed=42)
+```
+
 ---
 
-## Format IR (JSON versionné)
+## Circuit IR
 
-Un circuit se sérialise en JSON de façon stable (`version: 1`) :
+Circuits serialise to a stable, versioned JSON document (`version: 1`):
 
 ```json
 {
@@ -121,79 +87,83 @@ Un circuit se sérialise en JSON de façon stable (`version: 1`) :
 }
 ```
 
-- `Circuit.to_dict()` / `to_json()` pour exporter.
-- `Circuit.from_dict()` / `from_json()` pour importer (validation stricte :
-  version, `n_qubits`, porte connue, arité, cibles distinctes et dans les bornes,
-  paramètres numériques et cohérents).
+- `Circuit.to_dict()` / `to_json()` export.
+- `Circuit.from_dict()` / `from_json()` import, with strict validation: version,
+  `n_qubits`, known gate, arity, distinct in-range targets, numeric and
+  consistent parameters.
 
 ---
 
 ## CLI
 
 ```bash
-# Mesures (compteurs) :
+# Measurement counts
 python -m quantum_simulator simulate circuit.json --shots 2048 --seed 42
-python -m quantum_simulator simulate circuit.json -o resultats.json
+python -m quantum_simulator simulate circuit.json -o counts.json
 
-# Vecteur d'état + probabilités :
+# Final state vector and probabilities
 python -m quantum_simulator state circuit.json
 
-# Validation d'un fichier :
+# Validate a circuit file
 python -m quantum_simulator validate circuit.json
 ```
 
-Installé via `pip`, la commande devient `quantum-simulator ...`.
+Installed via `pip`, the entry point is `quantum-simulator ...`. Every
+subcommand accepts `--backend cpu|gpu` and `--dtype complex64|complex128`
+where relevant.
 
 ---
 
-## Benchmarks (S4 — baseline CPU)
+## Benchmarks
 
 ```bash
-# Réglages par défaut (1..12 qubits, 5 répétitions) :
+# Defaults: 1..12 qubits, 5 repetitions, all suites
 python -m quantum_simulator benchmark
 
-# Exemple : jusqu'à 16 qubits, export CSV :
+# Larger run, exported to CSV
 python -m quantum_simulator benchmark --max-qubits 16 --reps 7 --format csv -o bench.csv
 ```
 
-Le rapport contient :
-- `metadata` : versions (`python`, `numpy`), plateforme, dtype, config, horodatage ;
-- `results` : par `(suite, n_qubits)` → temps de build / run / mesure
-  (`min`, `median`, `mean`, `max`), mémoire théorique du vecteur d'état et
-  erreur de normalisation ;
-- `skipped` : tailles dépassant le plafond `max_bytes` (512 Mio par défaut).
+The report contains:
 
-Suites : `h_all`, `ghz`, `rotations`. Le même harnais s'exécute avec
-`--backend gpu` pour comparer au CPU (mêmes circuits, mêmes graines).
+- `metadata` — versions (`python`, `numpy`), platform, dtype, config, timestamp;
+- `results` — per `(suite, n_qubits)`: build / run / measure timings (`min`,
+  `median`, `mean`, `max`), the theoretical state-vector size, and the
+  normalisation error;
+- `skipped` — sizes above the `max_bytes` cap (512 MiB by default), so no
+  allocation is ever a surprise.
+
+Suites: `h_all`, `ghz`, `rotations`. The same harness runs with `--backend gpu`
+to compare against the CPU on identical circuits and seeds.
 
 ---
 
-## Backends CPU / GPU (S3)
+## Backends: CPU and GPU
 
-Le même code de simulation tourne sur deux namespaces de tableaux :
-`numpy` (CPU) ou `cupy` (GPU). Sélection explicite, pas de repli silencieux.
+The same simulation code runs on two array namespaces: `numpy` (CPU) or `cupy`
+(GPU). The backend is always explicit.
 
 ```python
-Circuit(2).h(0).cnot(0, 1).run(backend="gpu")      # vecteur d'état GPU
+Circuit(2).h(0).cnot(0, 1).run(backend="gpu")
 Circuit(2).h(0).cnot(0, 1).measure(shots=1000, seed=1, backend="gpu")
 ```
 
-En CLI : `--backend gpu` sur `simulate`, `state` et `benchmark`.
+- **Gate application** is delegated to the backend.
+- **Measurement** is always sampled on the CPU from the probabilities, which
+  keeps results reproducible (same seed, same counts).
+- `StateVector.to_numpy()` brings the state back to the CPU for inspection.
+- CPU/GPU differential tests (states, norm, counts) run only when CuPy and a GPU
+  are available, and are skipped otherwise.
 
-- Le **calcul** (application des portes) est délégué au backend ;
-- la **mesure** est toujours échantillonnée côté CPU à partir des probabilités,
-  ce qui garantit la reproductibilité (mêmes graines → mêmes compteurs) ;
-- `StateVector.to_numpy()` rapatrie l'état côté CPU pour l'affichage/les tests ;
-- tests différentiels CPU/GPU (états, norme, mesures) exécutés **seulement** si
-  CuPy + GPU sont disponibles, sinon ignorés.
+Install the CuPy wheel matching your CUDA driver (`pip install -e ".[gpu]"`,
+which defaults to `cupy-cuda13x`; use `cupy-cuda12x` for a CUDA 12 driver).
+On Windows, a `cuda12x` wheel against a CUDA 13 driver fails with a `cublas`
+error — pick the wheel for the correct major version.
 
-> La pile GPU a été validée sur une RTX 5070 Laptop (8 Go), CUDA 13.1, CuPy 14.2.0 :
-> tests différentiels CPU/GPU verts (états, norme, mesures).
+### Measured results (RTX 5070 Laptop, 8 GB) — median `run`, ms
 
-### Résultats mesurés (RTX 5070 Laptop, 8 Go) — `run` médian, ms
-
-Deux noyaux : CPU = transposition + BLAS ; GPU = application par blocs (sans
-cuBLAS ni transposition pleine taille).
+Two kernels: CPU = transpose + BLAS; GPU = blockwise application (no cuBLAS, no
+full-size transpose).
 
 | n | h_all CPU → GPU | ghz CPU → GPU |
 |--:|:--|:--|
@@ -202,105 +172,166 @@ cuBLAS ni transposition pleine taille).
 | 18 | 77.8 → 2.55 | 77.7 → 6.75 |
 | 20 | 294 → 7.4 | 279 → 12.9 |
 
-Lecture honnête :
-- **n ≤ 14** : le GPU est **plus lent** (surcoût de lancement/allocation par run) ;
-- **crossover ≈ n 14–15**, puis gain GPU fort ;
-- à **n = 20** : **×22 à ×40** selon le circuit (h_all ≈ ×40, ghz ≈ ×22,
-  rotations ≈ ×36).
+How to read this:
 
-Le noyau GPU par blocs (supprime cuBLAS et les transpositions pleine taille) a
-fait passer le gain de ~×4–6 (noyau naïf) à ~×20–40. `complex64` ne montre pas de
-gain net à ces tailles (limité par la bande mémoire) ; à réévaluer sur de plus
-grands `n`. Ces chiffres sont **mesurés** sur cette machine, pas des promesses.
+- for **n ≤ 14** the GPU is **slower** (per-run launch and allocation overhead);
+- the crossover is around **n = 14–15**, after which the GPU wins clearly;
+- at **n = 20** the gain is **×22 to ×40** depending on the circuit (h_all ≈ ×40,
+  ghz ≈ ×22, rotations ≈ ×36).
+
+The blockwise GPU kernel — which removes cuBLAS and full-size transposes — moved
+the gain from ~×4–6 (naive kernel) to ~×20–40. `complex64` shows no clear benefit
+at these sizes (the limit is memory bandwidth); worth revisiting at larger `n`.
+These numbers were **measured** on that machine.
 
 ---
 
-## Algorithmes variationnels (S6/V2)
+## Variational algorithms
 
-VQE et QAOA comme bancs d'essai sur petits circuits, avec un optimiseur
-Nelder-Mead en numpy pur (aucune dépendance scipy).
+VQE and QAOA as test benches on small circuits, with a Nelder–Mead optimiser
+written in pure NumPy — no SciPy dependency.
 
 ```python
 from quantum_simulator import run_vqe, run_qaoa
 
-# VQE : fondamentale de H = Z (attendu -1)
+# VQE: ground state of H = Z (expected -1)
 r = run_vqe([(1.0, ((0, "Z"),))], n_qubits=1, layers=1)
 print(r.energy, r.state_bitstring)        # ~ -1.0, '1'
 
-# QAOA : MaxCut sur un 4-cycle (optimum = 4)
+# QAOA: MaxCut on a 4-cycle (optimum = 4)
 r = run_qaoa(4, [(0, 1), (1, 2), (2, 3), (3, 0)], p=2)
 print(r.extra["cut"])                     # 4
 ```
 
-- Hamiltonien = liste de `(coeff, ((qubit, "X"|"Y"|"Z"), ...))` ; terme `()` = identité.
-- `run_vqe` / `run_qaoa` acceptent `backend="cpu"|"gpu"` et une précision `dtype`.
-- `brute_force_max_cut(n, edges)` fournit l'optimum de référence (petits graphes).
+- A Hamiltonian is a list of `(coeff, ((qubit, "X"|"Y"|"Z"), ...))` terms; a term
+  of `()` is the identity.
+- `run_vqe` and `run_qaoa` accept `backend="cpu"|"gpu"` and a `dtype`.
+- `brute_force_max_cut(n, edges)` gives the reference optimum for small graphs.
 
 ---
 
-## États mixtes & bruit (V2)
+## Mixed states and noise
 
-`DensityMatrix` représente `rho` (`2^n × 2^n`) et applique des canaux via
-opérateurs de Kraus.
+`DensityMatrix` represents `rho` (`2^n × 2^n`) and applies channels through Kraus
+operators.
 
 ```python
 from quantum_simulator import Circuit, DensityMatrix, bit_flip_kraus
 
-dm = DensityMatrix.from_statevector(Circuit(1).h(0).run())
+dm = DensityMatrix.from_statevector(Circuit(1).run())   # |0>
 dm.apply_kraus(bit_flip_kraus(0.5), [0])
 print(dm.probabilities(), dm.purity())   # ~[0.5, 0.5], ~0.5
 ```
 
-Canaux fournis : `bit_flip`, `phase_flip`, `depolarizing`, `amplitude_damping`.
-`trace()` et `purity()` pour diagnostiquer ; mesure par shots reproductible.
-Mémoire en `4^n` → réservé aux petits `n`. Backend CPU/GPU.
+Channels: `bit_flip`, `phase_flip`, `depolarizing`, `amplitude_damping`.
+`trace()` and `purity()` help diagnose the state, and measurement by shots is
+reproducible. Memory grows as `4^n`, so this is reserved for small `n`. CPU and
+GPU backends are both supported.
 
-## Réseaux de tenseurs (V2 — MPS)
+---
 
-`MPS` stocke l'état en `O(n · χ²)` au lieu de `O(2^n)`. Les portes 2 qubits
-**adjacentes** sont appliquées par SVD avec troncature à `max_bond = χ`.
+## Tensor networks (MPS)
+
+`MPS` stores the state in `O(n · χ²)` instead of `O(2^n)`. Two-qubit gates on
+**adjacent** qubits are applied by SVD with truncation at `max_bond = χ`.
 
 ```python
 from quantum_simulator import Circuit, MPS
 
 circuit = Circuit(6).h(0)
 for q in range(5):
-    circuit.cnot(q, q + 1)          # GHZ, portes adjacentes
+    circuit.cnot(q, q + 1)          # GHZ, adjacent gates
 mps = MPS.from_circuit(circuit, max_bond=2)
-print(mps.bond_dims(), mps.num_parameters())   # [2,2,2,2,2], petit
+print(mps.bond_dims(), mps.num_parameters())   # [2,2,2,2,2], small
 ```
 
-- États produit : `χ = 1`, mémoire linéaire ; GHZ : `χ = 2`, **exact**.
-- `max_bond` trop petit → troncature (norme < 1) : compromis précision/mémoire.
-- `to_numpy()` reconstruit le vecteur d'état (coût exponentiel, pour vérification).
-- Limite : portes 2 qubits non adjacentes non gérées (insérer des SWAP ou
-  utiliser `StateVector`) ; un état très intriqué exige `χ` grand (pas de miracle).
+- Product states: `χ = 1`, linear memory. GHZ: `χ = 2`, **exact**.
+- A `max_bond` that is too small truncates the state (norm < 1): the
+  accuracy/memory trade-off.
+- `to_numpy()` reconstructs the state vector (exponential cost, for verification).
+- Limitation: non-adjacent two-qubit gates are not supported (insert `swap`
+  gates or use `StateVector`), and a highly entangled state requires a large `χ`.
+  There is no free lunch.
 
 ---
 
-## Limites (à garder visibles)
+## Memory limits
 
 | n qubits | Amplitudes | complex64 | complex128 |
 |---------:|-----------:|----------:|-----------:|
-| 20 | 1 048 576 | 8 Mio | 16 Mio |
-| 25 | 33 554 432 | 256 Mio | 512 Mio |
-| 28 | 268 435 456 | 2 Gio | 4 Gio |
-| 30 | 1 073 741 824 | 8 Gio | 16 Gio |
+| 20 | 1 048 576 | 8 MiB | 16 MiB |
+| 25 | 33 554 432 | 256 MiB | 512 MiB |
+| 28 | 268 435 456 | 2 GiB | 4 GiB |
+| 30 | 1 073 741 824 | 8 GiB | 16 GiB |
 
-La simulation reproduit mathématiquement l'évolution d'un système quantique ;
-elle ne produit ni qubits ni intrication physiques. Un accélérateur GPU
-réduirait le temps de calcul mais pas la croissance exponentielle en mémoire.
-
----
-
-## Prochaines étapes (note de cadrage)
-
-1. **QPU distant** — connecteur vers un service de QPU pour comparer simulation
-   et matériel réel (S6), si accès disponible.
-2. **Durcissement** — rapport de benchmark versionné (CSV/JSON), CI, doc d'API.
+A GPU accelerator shortens the runtime but does not lift the exponential growth
+in memory.
 
 ---
 
-## Licence
+## Project layout
 
-MIT — voir [`LICENSE`](LICENSE).
+```
+quantum-simulator/
+├── README.md
+├── LICENSE
+├── pyproject.toml
+├── uv.lock
+├── .github/workflows/tests.yml
+├── examples/
+│   ├── bell.json
+│   └── ghz.json
+├── src/
+│   └── quantum_simulator/
+│       ├── __init__.py
+│       ├── __main__.py       # python -m quantum_simulator
+│       ├── gates.py          # gate matrices, name -> matrix resolution
+│       ├── state.py          # backend-agnostic StateVector (numpy/cupy)
+│       ├── circuit.py        # Circuit, execution, measurement/shots, JSON IR
+│       ├── benchmark.py      # timings, memory, accuracy
+│       ├── variational.py    # VQE, QAOA, Nelder-Mead
+│       ├── density_matrix.py # mixed states, Kraus channels
+│       ├── tensor_network.py # MPS with bounded bond dimension
+│       └── cli.py            # argparse CLI
+└── tests/
+    ├── conftest.py
+    ├── test_simulator.py    # Bell, GHZ, qubit ordering, normalisation
+    ├── test_ir.py           # IR round-trip and validation
+    ├── test_cli.py          # CLI end-to-end
+    ├── test_benchmark.py    # harness and benchmark CLI
+    ├── test_kernel.py       # fast paths vs reference implementation
+    ├── test_gpu.py          # CPU/GPU differential (skipped without CuPy)
+    ├── test_variational.py  # VQE, QAOA
+    ├── test_density_matrix.py
+    └── test_tensor_network.py
+```
+
+---
+
+## Tests and CI
+
+```bash
+uv sync --extra test
+uv run pytest -q
+```
+
+Analytical reference tests cover `|0>`, `x`, `h`, qubit ordering, `Bell`, `GHZ`,
+normalisation, inverse rotations, and reproducibility. GPU tests are skipped when
+CuPy is unavailable.
+
+CI (`.github/workflows/tests.yml`) runs the same suite on Ubuntu and Windows for
+Python 3.10 and 3.13.
+
+---
+
+## Roadmap
+
+1. **Remote QPU** — a connector to a QPU service, to compare simulation against
+   real hardware when access is available.
+2. **Hardening** — versioned benchmark reports (CSV/JSON), API documentation.
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
